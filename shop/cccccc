@@ -1,0 +1,243 @@
+<?php
+// Display errors for debugging
+ini_set('display_errors', 1);
+error_reporting(E_ALL);
+
+// ========== 1. DATABASE CONNECTION ==========
+$servername = "localhost";
+$username = "root";
+$password = "root";
+$dbname = "shop";
+
+// Create Connection
+$conn = new mysqli($servername, $username, $password, $dbname);
+
+// Check connection
+if ($conn->connect_error) {
+    die("Connection failed: " . $conn->connect_error);
+}
+$conn->set_charset("utf8mb4");
+
+$message = ''; // Variable for user feedback messages
+$productFound = false; // Flag to check if a specific product is selected
+$selectedProduct = null; // To hold data of the selected product
+$allProducts = []; // To hold all products for the list view
+
+// ========== 2. LOGIC TO DECIDE WHAT TO DISPLAY ==========
+
+// IF a product_id is in the URL (e.g., checkout.php?product_id=1), show the form for that product.
+if (isset($_GET['product_id']) && is_numeric($_GET['product_id'])) {
+    $productId = (int)$_GET['product_id'];
+
+    $stmt = $conn->prepare("SELECT id, name, price FROM products WHERE id = ?");
+    $stmt->bind_param("i", $productId);
+    $stmt->execute();
+    $result = $stmt->get_result();
+
+    if ($result->num_rows > 0) {
+        $selectedProduct = $result->fetch_assoc();
+        $productFound = true; // We found the product, so we will show the form
+    }
+    $stmt->close();
+} 
+// ELSE, if no product is selected, fetch all products to display a list.
+else {
+    $result = $conn->query("SELECT id, name, price FROM products");
+    if ($result->num_rows > 0) {
+        while($row = $result->fetch_assoc()) {
+            $allProducts[] = $row;
+        }
+    }
+}
+
+// ========== 2. PROCESS FORM DATA ==========
+if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['submit_order'])) {
+    
+    // Get data from the form
+    $fullName = $_POST['fullname'];
+    $phone    = $_POST['phone'];
+    $email    = $_POST['email'];
+    $address  = $_POST['address'];
+    $productName  = $_POST['product_name'];
+    $productPrice = $_POST['product_price'];
+
+    // ========== 3. INSERT DATA INTO THE 'orders' TABLE ==========
+    
+    // Prepare the SQL query
+    $stmt = $conn->prepare("INSERT INTO orders (full_name, phone_number, email, address, product_name, product_price) VALUES (?, ?, ?, ?, ?, ?)");
+    
+    // Bind parameters: 's' for string, 'd' for double (price)
+    $stmt->bind_param("sssssd", $fullName, $phone, $email, $address, $productName, $productPrice);
+
+    // Execute the query
+    if ($stmt->execute()) {
+        // Success message in English
+        $message = "<div class='feedback-message success'>
+                        <h3>Thank you!</h3>
+                        <p>Your order has been received successfully. We will contact you shortly.</p>
+                    </div>";
+    } else {
+        // Error message in English
+        $message = "<div class='feedback-message error'>
+                        <h3>Sorry!</h3>
+                        <p>An error occurred while placing your order. Please try again.</p>
+                        <p>Error: " . htmlspecialchars($stmt->error) . "</p>
+                    </div>";
+    }
+
+    $stmt->close();
+}
+
+$conn->close();
+?>
+
+<!DOCTYPE html>
+<!-- ========== TBDILAT MOHIMMA HNA: lang="en" w dir="ltr" ========== -->
+<html lang="en" >
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Checkout - Elegant Shop</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+    
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+
+    <style>
+        body {
+            margin: 0;
+            font-family: 'Montserrat', sans-serif;
+            background-color: #ffffff;
+            color: #333;
+        }
+        .page-wrapper {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 0 20px;
+        }
+        .main-header { display: flex; justify-content: space-between; align-items: center; padding: 20px 0; border-bottom: 1px solid #eaeaea; }
+        .main-header .logo { font-family: 'Playfair Display', serif; font-size: 24px; font-weight: 700; text-decoration: none; color: #000; }
+        .main-header nav ul { margin: 0; padding: 0; list-style: none; display: flex; gap: 30px; }
+        .main-header nav a { text-decoration: none; color: #333; padding-bottom: 5px; font-size: 14px; }
+        .main-header nav a.active { border-bottom: 2px solid #000; font-weight: bold; }
+        .main-header .header-icons { display: flex; gap: 20px; }
+        .main-header .header-icons i { font-size: 18px; color: #333; cursor: pointer; }
+        .main-content { padding: 60px 0; display: flex; justify-content: center; }
+        .order-container { width: 100%; max-width: 600px; text-align: center; }
+        .order-container h1 { font-family: 'Playfair Display', serif; font-size: 42px; margin-top: 0; margin-bottom: 15px; }
+        .order-container p.subtitle { font-size: 16px; color: #666; margin-bottom: 40px; }
+        
+        /* ========== TBDIL HNA: text-align: left ========== */
+        .order-form .form-group {
+            margin-bottom: 20px;
+            text-align: left; /* Labels align to the left for LTR */
+        }
+        
+        .order-form label { display: block; font-weight: bold; margin-bottom: 8px; font-size: 14px; color: #333; }
+        .order-form input { width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; font-size: 16px; font-family: 'Montserrat', sans-serif; }
+        .order-form input:focus { border-color: #333; outline: none; }
+        .order-button { width: 100%; padding: 15px; background-color: #222; color: white; border: none; border-radius: 5px; font-size: 16px; font-weight: bold; cursor: pointer; transition: background-color 0.3s; text-transform: uppercase; letter-spacing: 1px; }
+        .order-button:hover { background-color: #444; }
+        .feedback-message { padding: 20px; margin-bottom: 30px; border-radius: 5px; text-align: center; }
+        .feedback-message.success { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .feedback-message.error { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .main-footer { background-color: #000; color: #fff; padding: 40px 0; margin-top: 60px; }
+        .footer-content { display: flex; flex-direction: column; align-items: center; gap: 20px; }
+        .footer-signup h4 { margin: 0 0 10px 0; font-size: 16px; font-weight: normal; }
+        .signup-form { display: flex; border-bottom: 1px solid #fff; padding-bottom: 10px; width: 300px; }
+        .signup-form input { background: transparent; border: none; color: white; flex-grow: 1; font-size: 16px; }
+        .signup-form input:focus { outline: none; }
+        .signup-form button { background: transparent; border: none; color: white; font-size: 20px; cursor: pointer; }
+        .footer-social { margin-top: 20px; display: flex; gap: 20px; }
+        .footer-social a { color: #fff; text-decoration: none; font-size: 20px; }
+    </style>
+</head>
+<body>
+
+    <header class="main-header page-wrapper">
+        <a href="index.html" class="logo">Elegant shop</a>
+        <nav>
+            <ul>
+                <li><a href="index.html">Home</a></li>
+                <li><a href="catalog.html" class="active">Catalog</a></li>
+                <li><a href="#">contact</a></li>
+            </ul>
+        </nav>
+        <div class="header-icons">
+            <i class="fas fa-search"></i>
+            <i class="fas fa-user"></i>
+            <i class="fas fa-shopping-bag"></i>
+        </div>
+    </header>
+
+    <main class="main-content">
+        <div class="order-container">
+            
+            <h1>Complete Your Order</h1>
+            <p class="subtitle">Please fill in the information below to confirm your order.</p>
+
+            <?php 
+                if (!empty($message)) {
+                    echo $message;
+                }
+            ?>
+
+            <!-- The form action remains the same, pointing to this file -->
+            <form action="checkout.php" method="POST" class="order-form">
+                
+                <div class="form-group">
+                    <label for="fullname">Full Name</label>
+                    <input type="text" id="fullname" name="fullname" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="phone">Phone Number</label>
+                    <input type="tel" id="phone" name="phone" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="email">Email Address</label>
+                    <input type="email" id="email" name="email" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="address">Address</label>
+                    <input type="text" id="address" name="address" required>
+                </div>
+                
+                <!-- 
+                These hidden inputs carry the product data.
+                In a real application, you would fill their 'value' dynamically
+                with PHP based on the product the user chose.
+                -->
+                <input type="hidden" name="product_name" value="Sparkling Heart Ring">
+                <input type="hidden" name="product_price" value="299.00">
+
+                <button type="submit" name="submit_order" class="order-button">Confirm Order</button>
+            </form>
+
+        </div>
+    </main>
+
+    <footer class="main-footer">
+        <div class="footer-content page-wrapper">
+            <div class="footer-signup">
+                <h4>Sign up for updates</h4>
+                <form action="#" method="POST" class="signup-form">
+                    <input type="email" name="email_signup" placeholder="Email">
+                    <button type="submit">→</button>
+                </form>
+            </div>
+            <div class="footer-social">
+                <a href="#"><i class="fab fa-instagram"></i></a>
+                <a href="#"><i class="fab fa-facebook-f"></i></a>
+            </div>
+        </div>
+    </footer>
+
+</body>
+</html>
